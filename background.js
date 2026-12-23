@@ -1,4 +1,4 @@
-// Links opened *from* a PWA (or other non-normal window) are handed to Firefox
+// Links opened *from* a PWA window are handed to Firefox
 // through the firefox-open: scheme (registered on the host by
 // firefox-open.desktop). Tabs you open yourself in a normal browser window,
 // and anything you navigate to from them, stay in Chromium.
@@ -7,7 +7,7 @@ const SCHEME = "firefox-open:";
 
 // Tabs spawned by a PWA (or still being checked) whose first navigation
 // hasn't reached an http(s) URL yet (e.g. window.open() followed by setting
-// location). Maps tabId -> { shouldRedirect: Promise<boolean>, timer }.
+// location). Maps tabId -> { sourceTabId, shouldRedirect: Promise<boolean>, timer }.
 const pending = new Map();
 
 function dropPending(tabId) {
@@ -17,10 +17,10 @@ function dropPending(tabId) {
   pending.delete(tabId);
 }
 
-function trackPending(tabId, shouldRedirect) {
+function trackPending(tabId, sourceTabId, shouldRedirect) {
   dropPending(tabId);
   const timer = setTimeout(() => pending.delete(tabId), 10000);
-  pending.set(tabId, { shouldRedirect, timer });
+  pending.set(tabId, { sourceTabId, shouldRedirect, timer });
 }
 
 async function isEnabled() {
@@ -59,9 +59,21 @@ async function openedFromPwa(sourceTabId) {
   try {
     const source = await chrome.tabs.get(sourceTabId);
     const win = await chrome.windows.get(source.windowId);
-    return win.type !== "normal";
+    // Not just "anything but normal": any website can open a "popup" window, and
+    // must not be able to use this extension's permission to launch Firefox.
+    return win.type === "app";
   } catch {
     return false;
+  }
+}
+
+// A POST can't be handed over: Firefox would get a GET without the form data,
+// after Chromium already sent the real request. Those tabs stay in Chromium.
+async function isFormPost(sourceTabId) {
+  try {
+    return await chrome.tabs.sendMessage(sourceTabId, "recent-form-post", { frameId: 0 });
+  } catch {
+    return false; // source tab is gone or has no content script
   }
 }
 
@@ -70,13 +82,13 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(({ sourceTabId, tabId
     (await isEnabled()) && (await openedFromPwa(sourceTabId)))();
 
   if (/^https?:/i.test(url)) {
-    shouldRedirect.then((ok) => {
-      if (ok) sendToFirefox(tabId, url);
+    shouldRedirect.then(async (ok) => {
+      if (ok && !(await isFormPost(sourceTabId))) await sendToFirefox(tabId, url);
     });
   } else {
     // Register synchronously so a fast onBeforeNavigate isn't missed while
     // isEnabled()/openedFromPwa() are still resolving.
-    trackPending(tabId, shouldRedirect);
+    trackPending(tabId, sourceTabId, shouldRedirect);
     shouldRedirect.then((ok) => {
       if (!ok) dropPending(tabId);
     });
@@ -87,9 +99,8 @@ chrome.webNavigation.onBeforeNavigate.addListener(async ({ tabId, frameId, url }
   if (frameId !== 0 || !/^https?:/i.test(url)) return;
   const entry = pending.get(tabId);
   if (!entry) return;
-  if (await entry.shouldRedirect) {
-    if (pending.has(tabId)) await sendToFirefox(tabId, url);
-  } else {
-    dropPending(tabId);
-  }
+  const ok = (await entry.shouldRedirect) && !(await isFormPost(entry.sourceTabId));
+  if (pending.get(tabId) !== entry) return; // already handled
+  dropPending(tabId);
+  if (ok) await sendToFirefox(tabId, url);
 });
