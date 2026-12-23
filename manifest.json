@@ -2,13 +2,13 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5S3ET107uxIk6Sq+AlTjiWDKU0zQvt8fvIz8Z9yQ+r5YugeNiLSe+qqQWW/UM5i3QFeF3tgCv7fmw9eLcglOPQjxk1s8XR+Mzd4HVuttUOsbloF8q8S3z4CP0jYbOjDLCWyrVNgOXO+kf8be//j+n8ylCQGdQqx10uaThdijQzvh+jRcJP+i+DBKL84vne89RW0WsTEreqUVHFCY4uahsUnd97olXzJx4RgdOtUrZW+UdZ/isyiK6005q+Cvve4wccs/qX5sktpBjGo2xz9G3fh3Q/o19kwyZC7NUNMTTATugO7MESXOQZmOAiPqLZAxj3p9AkWlYyQpaup3xB/FQwIDAQAB",
   "name": "Open links in Firefox",
-  "version": "1.3",
+  "version": "1.4",
   "description": "Sends links opened from PWA windows to Firefox via the firefox-open: URL scheme. Tabs you open yourself stay in Chromium.",
   "permissions": [
     "webNavigation",
-    "tabs",
     "storage"
   ],
+  "incognito": "not_allowed",
   "background": {
     "service_worker": "background.js"
   },
