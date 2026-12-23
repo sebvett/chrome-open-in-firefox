@@ -26,12 +26,16 @@ else
 fi
 
 mkdir -p "$apps"
+# Exec uses two layers of quoting/escaping: once for the .desktop parser
+# (which only standardizes double quotes) and once for `sh -c`. Only http://
+# and https:// payloads are forwarded so other apps can't invoke arbitrary
+# Firefox schemes (file://, about:, etc.) via firefox-open:.
 cat > "$desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Open in Firefox (URL handler)
 NoDisplay=true
-Exec=sh -c "exec $firefox --new-tab \\\\"\\\\\${1#firefox-open:}\\\\"" sh %u
+Exec=sh -c "u=\\\\\${1#firefox-open:}; case \\\\"\\\\\$u\\\\" in http://*|https://*) exec $firefox --new-tab \\\\"\\\\\$u\\\\" ;; esac" sh %u
 MimeType=x-scheme-handler/firefox-open;
 EOF
 

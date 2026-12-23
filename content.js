@@ -17,13 +17,24 @@ chrome.storage.onChanged.addListener((changes) => {
   if (changes.enabled) setEnabled(changes.enabled.newValue);
 });
 
+function getLink(event) {
+  for (const el of event.composedPath()) {
+    if (el instanceof HTMLAnchorElement || el instanceof HTMLAreaElement) {
+      if (el.href) return { href: el.href, target: el.target };
+    } else if (el instanceof SVGAElement && el.href?.baseVal) {
+      return { href: new URL(el.href.baseVal, location.href).href, target: el.target?.baseVal };
+    }
+  }
+  return null;
+}
+
 function handle(event) {
   if (!enabled) return;
-  if (!matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay)").matches) return;
+  if (!matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)").matches) return;
   if (event.defaultPrevented) return;
   if (event.type === "auxclick" && event.button !== 1) return;
 
-  const link = event.composedPath().find((el) => el instanceof HTMLAnchorElement && el.href);
+  const link = getLink(event);
   if (!link || !/^https?:/i.test(link.href)) return;
   if (new URL(link.href).origin === location.origin && link.target !== "_blank") return;
 
